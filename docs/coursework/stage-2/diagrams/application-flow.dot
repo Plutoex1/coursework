@@ -1,0 +1,34 @@
+digraph G {
+  graph [rankdir=TB, nodesep=.30, ranksep=.24, pad=.10, bgcolor=white, fontname="DejaVu Sans", fontsize=11];
+  node [shape=box, style="rounded,filled", fillcolor="#eaf2fa", color="#507295", fontname="DejaVu Sans", fontsize=11, margin=".12,.08"];
+  edge [fontname="DejaVu Sans", fontsize=10, arrowsize=.66, color="#425a70"];
+  start [shape=ellipse, fillcolor="#f1f3f5", label="Преподаватель нажимает «Принять»"];
+  subgraph cluster_proc {
+    label="Процедура decide_application"; labeljust=l; color="#8297a9"; style=rounded;
+    request [label="Найти заявку этого преподавателя\nи заблокировать строки студента и заявки"];
+    accept [label="UPDATE application SET state = 'accepted'"];
+    request -> accept;
+  }
+  subgraph cluster_before {
+    label="Триггер application_guard · BEFORE UPDATE ON application"; labeljust=l; color="#8297a9"; style=rounded;
+    checks [label="Функция check_application()\nРазрешён переход review / favorite → accepted.\nПод блокировкой преподавателя проверяются подтверждение профиля,\nсрок отбора, строгий лимит мест и отсутствие действующей ВКР."];
+    valid [shape=diamond, fillcolor="#fff4d5", label="Все условия\nвыполнены?"];
+    checks -> valid;
+  }
+  error [fillcolor="#fce8e6", color="#ad5653", label="RAISE EXCEPTION\nОбновление откатывается"];
+  subgraph cluster_after {
+    label="Триггер application_changed · AFTER UPDATE OF state ON application"; labeljust=l; color="#8297a9"; style=rounded;
+    branch [shape=diamond, fillcolor="#fff4d5", label="NEW.auto_confirm?\n(application_effects)"];
+    offer [label="INSERT INTO notification\nkind = 'offer'\nЗаявка остаётся accepted"];
+    auto [label="UPDATE application\nSET state = 'working'"];
+    branch -> offer [label="нет"]; branch -> auto [label="да"];
+  }
+  start -> request;
+  accept -> checks;
+  valid -> error [label="нет"];
+  valid -> branch [label="да, статус изменён"];
+  manual [shape=ellipse, fillcolor="#f1f3f5", label="Позднее: студент подтверждает выбор\nCALL confirm_application(...)"];
+  next [fillcolor="#ddf0e4",color="#54836b", label="Переход accepted → working\nПродолжение на следующем рисунке"];
+  offer -> manual [style=dashed, label="отдельная транзакция"];
+  manual -> next; auto -> next;
+}

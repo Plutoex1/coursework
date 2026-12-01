@@ -1,0 +1,24 @@
+digraph G {
+  graph [rankdir=TB, nodesep=.30, ranksep=.25, pad=.10, bgcolor=white, fontname="DejaVu Sans", fontsize=11];
+  node [shape=box, style="rounded,filled", fillcolor="#eaf2fa", color="#507295", fontname="DejaVu Sans", fontsize=11, margin=".13,.08"];
+  edge [fontname="DejaVu Sans", fontsize=10, arrowsize=.66, color="#425a70"];
+  update [shape=ellipse, fillcolor="#f1f3f5", label="UPDATE application · accepted → working\nИз application_effects или confirm_application"];
+  before [label="application_guard · BEFORE UPDATE application\nПроверяет переход, выставляет priority = NULL\nУникальный индекс не допускает вторую заявку working у студента"];
+  subgraph cluster_after {
+    label="application_changed · AFTER UPDATE OF state application"; labeljust=l; color="#8297a9"; style=rounded;
+    effects [label="application_effects(), ветвь working\nОтзывает остальные активные заявки студента\nINSERT INTO work (application_id)"];
+  }
+  guard [label="work_before · BEFORE INSERT work\nwork_guard() проверяет state = active\nи статус исходной заявки working"];
+  add [label="work_after · AFTER INSERT work\nwork_effects() создаёт этап №1\n«Уточнение темы и задач»"];
+  stage [label="stage_guard · BEFORE INSERT stage\ncrm_guard() проверяет активность ВКР\nи последовательность этапов"];
+  notice [label="Возврат в application_effects()\nINSERT INTO notification · kind = 'confirmed'"];
+  subgraph cluster_commit {
+    label="Отложенные триггеры · при COMMIT"; labeljust=l; color="#8297a9"; style=rounded;
+    consistency [label="app_lifecycle, work_lifecycle, stage_lifecycle\nconsistent_lifecycle() сверяет статусы заявки и ВКР\nи требует ровно один текущий этап у активной работы"];
+  }
+  error [fillcolor="#fce8e6", color="#ad5653", label="Ошибка\nОткат изменений"];
+  ok [shape=ellipse, fillcolor="#ddf0e4", color="#54836b", label="Выбор руководителя зафиксирован"];
+  update -> before -> effects -> guard -> add -> stage -> notice -> consistency;
+  consistency -> ok [label="согласовано"];
+  consistency -> error [label="нарушение"];
+}
